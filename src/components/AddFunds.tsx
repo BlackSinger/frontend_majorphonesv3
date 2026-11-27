@@ -27,6 +27,8 @@ import MtnUgandaLogo from '../MTNLogo.svg';
 import AirtelMoneyUgandaLogo from '../AirtelMoneyLogo.svg';
 import AmazonPay from './AmazonPay';
 import CryptomusLogo from '../CryptomusLogo.svg';
+import NowpaymentsLogo from '../NowpaymentsLogo.svg';
+import CreditCardsLogo from '../CreditCardsLogo.svg';
 import AmazonPayLogo from '../AmazonPayLogo.png';
 import BinancePayLogo from '../BinancePayLogo.svg';
 import UsdtTheterLogo from '../UsdtTheterLogo.svg';
@@ -37,13 +39,19 @@ import LtcLogo from '../LtcLogo.svg';
 import EthLogo from '../EthLogo.svg';
 import BtcLogo from '../BtcLogo.svg';
 
+// A local test backend can replace the deployed function only in `npm start`
+const NOWPAYMENTS_ORDER_API = (process.env.NODE_ENV === 'development' && process.env.REACT_APP_NOWPAYMENTS_ORDER_API) || 'https://createordernowpayments-ezeznlhr5a-uc.a.run.app';
+const STRIPE_ORDER_API = (process.env.NODE_ENV === 'development' && process.env.REACT_APP_STRIPE_ORDER_API) || 'https://createorderstripe-ezeznlhr5a-uc.a.run.app';
+
 interface PaymentMethod {
   id: string;
-  name: 'Afterpay' | 'Alipay' | 'PayNow' | 'VietQR' | 'Africa Payment Methods' | 'South Korea Payment Methods' | 'Cryptomus' | 'Amazon Pay' | 'Binance Pay' | 'Static Wallets';
+  name: 'Afterpay' | 'Alipay' | 'PayNow' | 'VietQR' | 'Africa Payment Methods' | 'South Korea Payment Methods' | 'Cryptomus' | 'NOWPayments' | 'Credit Card' | 'Amazon Pay' | 'Binance Pay' | 'Static Wallets';
   icon: React.ReactNode;
   description: string;
   minAmount: number;
   isAvailable?: boolean;
+  // Oculto: no se muestra en la lista (el flujo sigue en el código por si se reactiva)
+  isHidden?: boolean;
 }
 
 interface StaticWallet {
@@ -70,6 +78,11 @@ const AddFunds: React.FC = () => {
   const [showCryptomusErrorModal, setShowCryptomusErrorModal] = useState(false);
   const [cryptomusErrorMessage, setCryptomusErrorMessage] = useState('');
   const [isCryptomusProcessing, setIsCryptomusProcessing] = useState(false);
+  const [isNowpaymentsProcessing, setIsNowpaymentsProcessing] = useState(false);
+  const [isStripeProcessing, setIsStripeProcessing] = useState(false);
+  // Cryptomus, NOWPayments y Stripe usan el mismo flujo (crear orden y redirigir a la página del proveedor) y el mismo modal de error
+  const isCryptoInvoiceMethod = selectedMethod === 'cryptomus' || selectedMethod === 'nowpayments' || selectedMethod === 'stripe';
+  const isCryptoProcessing = isCryptomusProcessing || isNowpaymentsProcessing || isStripeProcessing;
   const [isAlipayProcessing, setIsAlipayProcessing] = useState(false);
   const [showAlipayErrorModal, setShowAlipayErrorModal] = useState(false);
   const [alipayErrorMessage, setAlipayErrorMessage] = useState('');
@@ -131,6 +144,15 @@ const AddFunds: React.FC = () => {
 
   const paymentMethods: PaymentMethod[] = [
     {
+      id: 'stripe',
+      name: 'Credit Card',
+      icon: (
+        <img src={CreditCardsLogo} alt="Credit or debit card" className="w-10 h-10" />
+      ),
+      description: 'Visa, Mastercard, Amex, Apple Pay and Google Pay, secured by Stripe',
+      minAmount: 2
+    },
+    {
       id: 'afterpay_us',
       name: 'Afterpay',
       icon: (
@@ -191,7 +213,17 @@ const AddFunds: React.FC = () => {
         <img src={CryptomusLogo} alt="Cryptomus" className="w-8 h-8" />
       ),
       description: 'Cryptocurrency payment gateway',
-      minAmount: 1
+      minAmount: 1,
+      isHidden: true
+    },
+    {
+      id: 'nowpayments',
+      name: 'NOWPayments',
+      icon: (
+        <img src={NowpaymentsLogo} alt="NOWPayments" className="w-8 h-8" />
+      ),
+      description: 'Pay with 300+ cryptocurrencies',
+      minAmount: 2
     },
     {
       id: 'amazon',
@@ -926,14 +958,14 @@ const AddFunds: React.FC = () => {
     }
   };
 
-  const createCryptomusOrder = async (amount: number) => {
+  const createCryptoInvoiceOrder = async (endpoint: string, amount: number) => {
     const currentUser = getAuth().currentUser;
     if (!currentUser) {
       throw new Error('User not authenticated');
     }
     const idToken = await currentUser.getIdToken();
 
-    const response = await fetch('https://createordercryptomus-ezeznlhr5a-uc.a.run.app', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Authorization': `${idToken}`,
@@ -954,7 +986,14 @@ const AddFunds: React.FC = () => {
         isAuthError = true;
       } else if (errorText.includes('Missing amount in request body')) {
         errorMessage = 'Please enter a valid amount';
-      } else if (errorText.includes('Payment method not available')) {
+      } else if (response.status === 403) {
+        errorMessage = 'Your account is disabled, please contact our customer support';
+      } else if (errorText.includes('Amount must be between')) {
+        const range = errorText.match(/between \$(\d+(?:\.\d+)?) and \$(\d+(?:\.\d+)?)/);
+        errorMessage = range
+          ? `Deposit amount must be between $${range[1]} and $${Number(range[2]).toLocaleString('en-US')}`
+          : 'Deposit amount is out of the allowed range';
+      } else if (errorText.includes('Payment method not available') || response.status === 503) {
         errorMessage = 'Payment method unavailable';
       }
 
@@ -1065,11 +1104,13 @@ const AddFunds: React.FC = () => {
     setIsProcessing(true);
 
     try {
-      if (selectedMethod === 'cryptomus') {
-        setIsCryptomusProcessing(true);
+      if (isCryptoInvoiceMethod) {
+        const setters: Record<string, (value: boolean) => void> = { cryptomus: setIsCryptomusProcessing, nowpayments: setIsNowpaymentsProcessing, stripe: setIsStripeProcessing };
+        const endpoints: Record<string, string> = { cryptomus: 'https://createordercryptomus-ezeznlhr5a-uc.a.run.app', nowpayments: NOWPAYMENTS_ORDER_API, stripe: STRIPE_ORDER_API };
+        setters[selectedMethod](true);
         setIsUnauthorized(false);
         const numAmount = parseFloat(amount);
-        const orderData = await createCryptomusOrder(numAmount);
+        const orderData = await createCryptoInvoiceOrder(endpoints[selectedMethod], numAmount);
 
         if (orderData.success && orderData.url) {
           window.location.href = orderData.url;
@@ -1138,8 +1179,10 @@ const AddFunds: React.FC = () => {
       }
     } catch (error) {
       console.error('Payment processing error:', error);
-      if (selectedMethod === 'cryptomus' && error instanceof Error) {
+      if (isCryptoInvoiceMethod && error instanceof Error) {
         setIsCryptomusProcessing(false);
+        setIsNowpaymentsProcessing(false);
+        setIsStripeProcessing(false);
         const isAuthError = (error as any).isAuthError;
         if (isAuthError) {
           setIsUnauthorized(true);
@@ -1197,7 +1240,7 @@ const AddFunds: React.FC = () => {
       }
     }
 
-    if (selectedMethod !== 'cryptomus' || !isUnauthorized) {
+    if (!isCryptoInvoiceMethod || !isUnauthorized) {
       setIsProcessing(false);
       setAmount('');
       setSelectedMethod('');
@@ -1206,8 +1249,10 @@ const AddFunds: React.FC = () => {
       setIsProcessing(false);
     }
 
-    if (selectedMethod === 'cryptomus') {
+    if (isCryptoInvoiceMethod) {
       setIsCryptomusProcessing(false);
+      setIsNowpaymentsProcessing(false);
+      setIsStripeProcessing(false);
     }
 
     if (selectedMethod === 'afterpay_us') {
@@ -1315,7 +1360,7 @@ const AddFunds: React.FC = () => {
 
                 <form onSubmit={handleSubmit} className="space-y-6">
                   <div className="space-y-4">
-                    {paymentMethods.map((method) => (
+                    {paymentMethods.filter((method) => !method.isHidden).map((method) => (
                       <div key={method.id} className={`relative p-6 rounded-xl border transition-all duration-300 group/item ${method.isAvailable === false
                         ? 'bg-red-900/20 border-red-600/30 opacity-70 cursor-not-allowed'
                         : 'bg-slate-700/30 border-slate-600/30 hover:border-slate-500/50 cursor-pointer'
@@ -1346,7 +1391,7 @@ const AddFunds: React.FC = () => {
                             ) : (
                               <button
                                 type="button"
-                                disabled={isCryptomusProcessing || isAfterpayProcessing || isAlipayProcessing || isPaynowProcessing || isVietqrProcessing || isAfricaPaymentsProcessing || isKoreaPaymentsProcessing || isUnauthorized || isAnyWalletLoading}
+                                disabled={isCryptoProcessing || isAfterpayProcessing || isAlipayProcessing || isPaynowProcessing || isVietqrProcessing || isAfricaPaymentsProcessing || isKoreaPaymentsProcessing || isUnauthorized || isAnyWalletLoading}
                                 onClick={() => {
                                   if (selectedMethod === method.id) {
                                     setSelectedMethod('');
@@ -1366,7 +1411,7 @@ const AddFunds: React.FC = () => {
                                     }
                                   }
                                 }}
-                                className={`px-4 py-2 rounded-xl font-semibold text-xs transition-all duration-300 flex-shrink-0 w-20 sm:w-20 w-full ${isCryptomusProcessing || isAfterpayProcessing || isAlipayProcessing || isPaynowProcessing || isVietqrProcessing || isAfricaPaymentsProcessing || isKoreaPaymentsProcessing || isUnauthorized || isAnyWalletLoading
+                                className={`px-4 py-2 rounded-xl font-semibold text-xs transition-all duration-300 flex-shrink-0 w-20 sm:w-20 w-full ${isCryptoProcessing || isAfterpayProcessing || isAlipayProcessing || isPaynowProcessing || isVietqrProcessing || isAfricaPaymentsProcessing || isKoreaPaymentsProcessing || isUnauthorized || isAnyWalletLoading
                                   ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed border border-slate-700/30'
                                   : selectedMethod === method.id
                                     ? 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white'
@@ -1414,7 +1459,7 @@ const AddFunds: React.FC = () => {
                         <input
                           type="number"
                           value={amount}
-                          disabled={(selectedMethod === 'cryptomus' && (isCryptomusProcessing || isUnauthorized))}
+                          disabled={(isCryptoInvoiceMethod && (isCryptoProcessing || isUnauthorized))}
                           onChange={(e) => {
                             let newValue = e.target.value;
 
@@ -1460,7 +1505,7 @@ const AddFunds: React.FC = () => {
                             }
                           }}
                           placeholder="0"
-                          className={`w-full pl-10 pr-4 py-3 border-2 rounded-xl text-md font-semibold transition-all duration-300 backdrop-blur-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${(selectedMethod === 'cryptomus' && (isCryptomusProcessing || isUnauthorized))
+                          className={`w-full pl-10 pr-4 py-3 border-2 rounded-xl text-md font-semibold transition-all duration-300 backdrop-blur-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${(isCryptoInvoiceMethod && (isCryptoProcessing || isUnauthorized))
                             ? 'bg-slate-800/30 border-slate-700/50 text-slate-500 cursor-not-allowed'
                             : 'bg-slate-800/50 border-slate-600/50 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500/50'
                             }`}
@@ -1474,7 +1519,7 @@ const AddFunds: React.FC = () => {
                           <button
                             key={quickAmount}
                             type="button"
-                            disabled={(selectedMethod === 'cryptomus' && (isCryptomusProcessing || isUnauthorized))}
+                            disabled={(isCryptoInvoiceMethod && (isCryptoProcessing || isUnauthorized))}
                             onClick={() => {
                               setAmount(quickAmount.toString());
                               setTimeout(() => {
@@ -1486,7 +1531,7 @@ const AddFunds: React.FC = () => {
                                 }
                               }, 150);
                             }}
-                            className={`px-4 py-2 rounded-lg transition-all duration-300 text-sm font-medium ${(selectedMethod === 'cryptomus' && (isCryptomusProcessing || isUnauthorized))
+                            className={`px-4 py-2 rounded-lg transition-all duration-300 text-sm font-medium ${(isCryptoInvoiceMethod && (isCryptoProcessing || isUnauthorized))
                               ? 'bg-slate-800/50 text-slate-500 cursor-not-allowed border border-slate-700/30'
                               : 'bg-slate-700/50 hover:bg-blue-600/20 text-slate-300 hover:text-blue-400 border border-slate-600/30 hover:border-blue-500/50'
                               }`}
@@ -2052,8 +2097,8 @@ const AddFunds: React.FC = () => {
                   <div ref={submitButtonRef} className="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-600/30 hover:border-slate-500/50 transition-all duration-300 group/section">
                     <button
                       type="submit"
-                      disabled={isProcessing || (selectedMethod === 'cryptomus' && isUnauthorized) || (selectedMethod === 'africaPayments' && isUnauthorized) || (selectedMethod === 'koreaPayments' && isUnauthorized) || (selectedMethod === 'afterpay_us' && isUnauthorized) || (selectedMethod === 'alipay_cn' && isUnauthorized) || (selectedMethod === 'paynow_sg' && isUnauthorized) || (selectedMethod === 'vietqr_vn' && isUnauthorized)}
-                      className={`w-full font-bold py-4 px-8 rounded-2xl transition-all duration-300 transform shadow-xl ${isProcessing || (selectedMethod === 'cryptomus' && isUnauthorized) || (selectedMethod === 'africaPayments' && isUnauthorized) || (selectedMethod === 'koreaPayments' && isUnauthorized) || (selectedMethod === 'afterpay_us' && isUnauthorized) || (selectedMethod === 'alipay_cn' && isUnauthorized) || (selectedMethod === 'paynow_sg' && isUnauthorized) || (selectedMethod === 'vietqr_vn' && isUnauthorized)
+                      disabled={isProcessing || (isCryptoInvoiceMethod && isUnauthorized) || (selectedMethod === 'africaPayments' && isUnauthorized) || (selectedMethod === 'koreaPayments' && isUnauthorized) || (selectedMethod === 'afterpay_us' && isUnauthorized) || (selectedMethod === 'alipay_cn' && isUnauthorized) || (selectedMethod === 'paynow_sg' && isUnauthorized) || (selectedMethod === 'vietqr_vn' && isUnauthorized)}
+                      className={`w-full font-bold py-4 px-8 rounded-2xl transition-all duration-300 transform shadow-xl ${isProcessing || (isCryptoInvoiceMethod && isUnauthorized) || (selectedMethod === 'africaPayments' && isUnauthorized) || (selectedMethod === 'koreaPayments' && isUnauthorized) || (selectedMethod === 'afterpay_us' && isUnauthorized) || (selectedMethod === 'alipay_cn' && isUnauthorized) || (selectedMethod === 'paynow_sg' && isUnauthorized) || (selectedMethod === 'vietqr_vn' && isUnauthorized)
                         ? 'bg-slate-700/50 text-slate-400 cursor-not-allowed'
                         : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white hover:scale-[1.02]'
                         }`}
