@@ -48,7 +48,7 @@ afterEach(() => jest.restoreAllMocks());
 test('Cryptomus is not offered as a payment method', () => {
   render(<MemoryRouter><AddFunds /></MemoryRouter>);
   expect(screen.queryByText('Cryptomus')).not.toBeInTheDocument();
-  expect(screen.getAllByText('NOWPayments').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Crypto Payment').length).toBeGreaterThan(0);
 });
 
 test('Payssion (Alipay): InitiateCheckout uses the Payssion order id', async () => {
@@ -61,7 +61,7 @@ test('Payssion (Alipay): InitiateCheckout uses the Payssion order id', async () 
 
 test('no InitiateCheckout when the order could not be created', async () => {
   const fetchMock = mockOrderResponse({ ok: false, status: 404, text: 'Payment method not available' });
-  await payWith('NOWPayments', '10');
+  await payWith('Crypto Payment', '10');
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(trackEvent).not.toHaveBeenCalled();
@@ -69,7 +69,7 @@ test('no InitiateCheckout when the order could not be created', async () => {
 
 test('NOWPayments: creates the invoice on its own endpoint, fires InitiateCheckout and redirects', async () => {
   const fetchMock = mockOrderResponse({ ok: true, status: 200, json: { success: true, url: 'https://nowpayments.io/payment/?iid=1', orderId: 'ord-3' } });
-  await payWith('NOWPayments', '10');
+  await payWith('Crypto Payment', '10');
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith('InitiateCheckout', { value: 10, currency: 'USD' }, 'ic_ord-3'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(NOWPAYMENTS_URL, expect.objectContaining({ method: 'POST' }));
@@ -78,14 +78,14 @@ test('NOWPayments: creates the invoice on its own endpoint, fires InitiateChecko
 
 test('NOWPayments: below the $2 minimum shows the minimum and calls nothing', async () => {
   const fetchMock = mockOrderResponse({ ok: true, status: 200, json: {} });
-  await payWith('NOWPayments', '1');
-  expect(await screen.findByText('The minimum amount for NOWPayments is $2.')).toBeInTheDocument();
+  await payWith('Crypto Payment', '1');
+  expect(await screen.findByText('The minimum amount for Crypto Payment is $2.')).toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test('NOWPayments: a backend error shows the payment error modal', async () => {
   mockOrderResponse({ ok: false, status: 502, text: '{"success":false,"message":"Payment method not available"}' });
-  await payWith('NOWPayments', '10');
+  await payWith('Crypto Payment', '10');
   expect(await screen.findByText('Payment method unavailable')).toBeInTheDocument();
   expect(trackEvent).not.toHaveBeenCalled();
 });
@@ -94,7 +94,7 @@ const STRIPE_URL = 'https://createorderstripe-ezeznlhr5a-uc.a.run.app';
 
 test('Stripe: creates the checkout on its own endpoint, fires InitiateCheckout and redirects', async () => {
   const fetchMock = mockOrderResponse({ ok: true, status: 200, json: { success: true, url: 'https://checkout.stripe.com/c/pay/cs_1', orderId: 'ord-4' } });
-  await payWith('Credit Card', '25');
+  await payWith('Card Payment', '25');
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith('InitiateCheckout', { value: 25, currency: 'USD' }, 'ic_ord-4'));
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(STRIPE_URL, expect.objectContaining({ method: 'POST' }));
@@ -103,7 +103,7 @@ test('Stripe: creates the checkout on its own endpoint, fires InitiateCheckout a
 
 test('Stripe: the backend range error shows the Stripe limit', async () => {
   mockOrderResponse({ ok: false, status: 400, text: '{"success":false,"message":"Amount must be between $2 and $500"}' });
-  await payWith('Credit Card', '600');
+  await payWith('Card Payment', '600');
   expect(await screen.findByText('Deposit amount must be between $2 and $500')).toBeInTheDocument();
   expect(trackEvent).not.toHaveBeenCalled();
 });

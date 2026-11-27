@@ -45,7 +45,7 @@ const STRIPE_ORDER_API = (process.env.NODE_ENV === 'development' && process.env.
 
 interface PaymentMethod {
   id: string;
-  name: 'Afterpay' | 'Alipay' | 'PayNow' | 'VietQR' | 'Africa Payment Methods' | 'South Korea Payment Methods' | 'Cryptomus' | 'NOWPayments' | 'Credit Card' | 'Amazon Pay' | 'Binance Pay' | 'Static Wallets';
+  name: 'Afterpay' | 'Alipay' | 'PayNow' | 'VietQR' | 'Africa Payment Methods' | 'South Korea Payment Methods' | 'Cryptomus' | 'Crypto Payment' | 'Card Payment' | 'Amazon Pay' | 'Binance Pay' | 'Static Wallets';
   icon: React.ReactNode;
   description: string;
   minAmount: number;
@@ -145,12 +145,51 @@ const AddFunds: React.FC = () => {
   const paymentMethods: PaymentMethod[] = [
     {
       id: 'stripe',
-      name: 'Credit Card',
+      name: 'Card Payment',
       icon: (
         <img src={CreditCardsLogo} alt="Credit or debit card" className="w-10 h-10" />
       ),
       description: 'Visa, Mastercard, Amex, Apple Pay and Google Pay, secured by Stripe',
       minAmount: 2
+    },
+    {
+      id: 'nowpayments',
+      name: 'Crypto Payment',
+      icon: (
+        <img src={NowpaymentsLogo} alt="NOWPayments" className="w-8 h-8" />
+      ),
+      description: 'Pay with 300+ cryptocurrencies',
+      minAmount: 2
+    },
+    {
+      id: 'amazon',
+      name: 'Amazon Pay',
+      icon: (
+        <img src={AmazonPayLogo} alt="Amazon Pay" className="w-10 h-7" />
+      ),
+      description: 'Credit card payment through Amazon',
+      minAmount: 2,
+      isAvailable: true
+    },
+    {
+      id: 'static-wallets',
+      name: 'Static Wallets',
+      icon: (
+        <svg className="w-14 h-14 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+        </svg>
+      ),
+      description: 'Direct crypto wallet addresses',
+      minAmount: 1
+    },
+    {
+      id: 'binance',
+      name: 'Binance Pay',
+      icon: (
+        <img src={BinancePayLogo} alt="Binance Pay" className="w-8 h-8" />
+      ),
+      description: 'Cryptocurrency payment through Binance',
+      minAmount: 0.5
     },
     {
       id: 'afterpay_us',
@@ -215,45 +254,6 @@ const AddFunds: React.FC = () => {
       description: 'Cryptocurrency payment gateway',
       minAmount: 1,
       isHidden: true
-    },
-    {
-      id: 'nowpayments',
-      name: 'NOWPayments',
-      icon: (
-        <img src={NowpaymentsLogo} alt="NOWPayments" className="w-8 h-8" />
-      ),
-      description: 'Pay with 300+ cryptocurrencies',
-      minAmount: 2
-    },
-    {
-      id: 'amazon',
-      name: 'Amazon Pay',
-      icon: (
-        <img src={AmazonPayLogo} alt="Amazon Pay" className="w-10 h-7" />
-      ),
-      description: 'Credit card payment through Amazon',
-      minAmount: 2,
-      isAvailable: true
-    },
-    {
-      id: 'binance',
-      name: 'Binance Pay',
-      icon: (
-        <img src={BinancePayLogo} alt="Binance Pay" className="w-8 h-8" />
-      ),
-      description: 'Cryptocurrency payment through Binance',
-      minAmount: 0.5
-    },
-    {
-      id: 'static-wallets',
-      name: 'Static Wallets',
-      icon: (
-        <svg className="w-14 h-14 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-        </svg>
-      ),
-      description: 'Direct crypto wallet addresses',
-      minAmount: 1
     }
   ];
 
