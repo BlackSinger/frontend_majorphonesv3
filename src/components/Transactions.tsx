@@ -1,7 +1,8 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { useAuth } from '../contexts/AuthContext';
+import InvoiceModal, { hasInvoice } from './InvoiceModal';
 //import MajorPhonesFavIc from '../MajorPhonesFavIc.png';
 
 interface TransactionRecord {
@@ -11,6 +12,7 @@ interface TransactionRecord {
   status: string;
   amount: number;
   transactionId: string;
+  disputed?: boolean;
   // isVcc?: boolean;
   // cardNumber?: string;
   // expirationDate?: string;
@@ -43,6 +45,9 @@ const Transactions: React.FC = () => {
   // const transactionData = useMemo(() => [...rechargesData, ...vccTxData], [rechargesData, vccTxData]);
   const transactionData = useMemo(() => [...rechargesData], [rechargesData]);
   const [loading, setLoading] = useState(true);
+  const [invoiceRecord, setInvoiceRecord] = useState<TransactionRecord | null>(null);
+  const [invoiceName, setInvoiceName] = useState('');
+  const closeInvoice = useCallback(() => setInvoiceRecord(null), []);
   // const [showVccInfoModal, setShowVccInfoModal] = useState(false);
   // const [selectedVccInfo, setSelectedVccInfo] = useState<TransactionRecord | null>(null);
   const statusDropdownRef = useRef<HTMLDivElement>(null);
@@ -148,8 +153,9 @@ const Transactions: React.FC = () => {
             option: displayPaymentMethod,
             date: formattedDate,
             status: data.status || 'Pending',
-            amount: data.amount || 0,
-            transactionId: doc.id
+            amount: Number(data.amount) || 0,
+            transactionId: doc.id,
+            disputed: Boolean(data.disputeId)
           });
         });
 
@@ -463,6 +469,7 @@ const Transactions: React.FC = () => {
                     <th className="text-center py-4 px-6 text-slate-300 font-semibold">Date</th>
                     <th className="text-center py-4 px-5 text-slate-300 font-semibold">Status</th>
                     <th className="text-center py-4 px-4 text-slate-300 font-semibold">Amount</th>
+                    <th className="text-center py-4 px-4 text-slate-300 font-semibold">Invoice</th>
                     <th className="text-center py-4 px-6 text-slate-300 font-semibold">ID</th>
                   </tr>
                 </thead>
@@ -484,6 +491,22 @@ const Transactions: React.FC = () => {
                         <span className="text-emerald-400 font-semibold">
                           {record.amount < 0 ? '-' : ''}${Math.abs(record.amount).toFixed(2)}
                         </span>
+                      </td>
+                      <td className="py-4 px-4 text-center">
+                        {hasInvoice(record) ? (
+                          <button
+                            onClick={() => setInvoiceRecord(record)}
+                            className="p-2 text-slate-400 hover:text-emerald-400 transition-colors duration-200 rounded-lg hover:bg-slate-700/30"
+                            title="Download invoice"
+                            aria-label={`Download invoice for ${record.transactionId}`}
+                          >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                          </button>
+                        ) : (
+                          <span className="text-slate-500">-</span>
+                        )}
                       </td>
                       <td className="py-4 px-6 text-center">
                         {/* {record.isVcc ? (
@@ -582,6 +605,15 @@ const Transactions: React.FC = () => {
           )}
         </div>
       </div>
+
+      {invoiceRecord && (
+        <InvoiceModal
+          transaction={invoiceRecord}
+          initialName={invoiceName}
+          onNameUsed={setInvoiceName}
+          onClose={closeInvoice}
+        />
+      )}
 
       {/* VCC Info Modal */}
       {/*{showVccInfoModal && selectedVccInfo && (
