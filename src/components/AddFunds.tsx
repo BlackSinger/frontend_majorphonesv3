@@ -207,7 +207,8 @@ const AddFunds: React.FC = () => {
         <img src={AlipayLogo} alt="Alipay" className="w-8 h-8" />
       ),
       description: 'Chinese third-party mobile and online payment platform',
-      minAmount: 2
+      minAmount: 2,
+      isHidden: true
     },
     {
       id: 'paynow_sg',
@@ -393,6 +394,7 @@ const AddFunds: React.FC = () => {
     name: string;
     description: string;
     icon: React.ReactNode;
+    isHidden?: boolean;
   }
 
   const koreaPaymentMethods: KoreaPaymentMethods[] = [
@@ -418,7 +420,8 @@ const AddFunds: React.FC = () => {
       id: 'kakaopay_kr',
       name: 'KakaoPay',
       description: 'South Korean mobile payment and digital wallet service',
-      icon: <img src={KakaoPayKoreaLogo} alt="KakaoPay" className="w-8 h-8" />
+      icon: <img src={KakaoPayKoreaLogo} alt="KakaoPay" className="w-8 h-8" />,
+      isHidden: true
     }
   ];
 
@@ -1955,7 +1958,7 @@ const AddFunds: React.FC = () => {
                     </div>
 
                     <div className="space-y-4">
-                      {koreaPaymentMethods.map((method) => (
+                      {koreaPaymentMethods.filter((method) => !method.isHidden).map((method) => (
                         <div key={method.id} className="p-6 rounded-xl border transition-all duration-300 group/item bg-slate-700/30 border-slate-600/30 hover:border-slate-500/50 cursor-pointer">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex flex-col sm:flex-row items-center sm:space-x-4 space-y-2 sm:space-y-0 transition-transform duration-500 flex-1 min-w-0 group-hover/item:transform group-hover/item:translate-x-2">

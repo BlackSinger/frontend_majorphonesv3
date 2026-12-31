@@ -51,12 +51,24 @@ test('Cryptomus is not offered as a payment method', () => {
   expect(screen.getAllByText('Crypto Payment').length).toBeGreaterThan(0);
 });
 
-test('Payssion (Alipay): InitiateCheckout uses the Payssion order id', async () => {
+test('Alipay and KakaoPay are hidden from the payment options', () => {
+  render(<MemoryRouter><AddFunds /></MemoryRouter>);
+  expect(screen.queryByRole('heading', { name: 'Alipay' })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'VietQR' })).toBeInTheDocument();
+
+  selectMethod('South Korea Payment Methods');
+  expect(screen.queryByRole('heading', { name: 'KakaoPay' })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Credit Card (South Korea)' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'PAYCO' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Samsung Pay (South Korea)' })).toBeInTheDocument();
+});
+
+test('Payssion (VietQR): InitiateCheckout uses the Payssion order id', async () => {
   const fetchMock = mockOrderResponse({ ok: true, status: 200, json: { success: true, url: 'https://payssion.com/x', orderId: 'ord-2' } });
-  await payWith('Alipay', '5');
+  await payWith('VietQR', '5');
   await waitFor(() => expect(trackEvent).toHaveBeenCalledWith('InitiateCheckout', { value: 5, currency: 'USD' }, 'ic_ord-2'));
   expect(fetchMock).toHaveBeenCalledWith(PAYSSION_URL, expect.anything());
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ amount: 5, paymentName: 'alipay_cn' });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ amount: 5, paymentName: 'vietqr_vn' });
 });
 
 test('no InitiateCheckout when the order could not be created', async () => {
