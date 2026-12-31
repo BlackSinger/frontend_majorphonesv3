@@ -65,11 +65,13 @@ beforeEach(() => {
   mockReads.length = 0;
   mockDocs = {
     'allCatalog/catalog': {
-      stnUSA: ['Telegram', 'Whatsapp'], stnUK: ['Telegram'], stnGermany: ['Telegram'],
-      stnUSARegular: ['Discord', 'Whatsapp'], stnUKRegular: ['Gmail', 'Whatsapp'], stnGermanyRegular: ['Kleinanzeigen', 'Whatsapp']
+      stnUSA: ['Telegram', 'Whatsapp'], stnUK: ['Telegram'], stnGermany: ['Telegram'], stnFrance: ['Telegram'],
+      stnUSARegular: ['Discord', 'Whatsapp'], stnUKRegular: ['Gmail', 'Whatsapp'],
+      stnGermanyRegular: ['Kleinanzeigen', 'Whatsapp'], stnFranceRegular: ['BlaBlaCar', 'Google']
     },
     'stnGermany/opt11/services/Whatsapp': { serviceName: 'Whatsapp', price: '2.55', id: 'wa' },
     'stnUK/opt11/services/Whatsapp': { serviceName: 'Whatsapp', price: '1.02', id: 'wa' },
+    'stnFrance/opt11/services/Google': { serviceName: 'Google', price: '1.10', id: 'go' },
     'stnGermany/opt2/services/Telegram': { serviceName: 'Telegram', price: 3.11, id: '7' },
     'stnGermany/opt11/services/Telegram': { serviceName: 'Telegram', price: '1.80', id: 'tg' },
     'stnUSA/opt777/services/Whatsapp': { serviceName: 'Whatsapp', price: '0.44', id: 'wa' },
@@ -91,22 +93,34 @@ describe('choosing the type of number', () => {
     expect(mockReads).toEqual([]);
   });
 
-  test('regular numbers offer the United States, the United Kingdom and Germany', async () => {
+  test('regular numbers offer the United States, the United Kingdom, Germany and France', async () => {
     render(<ShortNumbers />);
     await chooseType('Regular');
     expect(screen.getByRole('radio', { name: /^Regular/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Regular numbers are available in United States, United Kingdom and Germany')).toBeInTheDocument();
+    expect(screen.getByText('Regular numbers are available in United States, United Kingdom, Germany and France')).toBeInTheDocument();
     openCountries();
-    expect(screen.getAllByText(/^(United States|United Kingdom|Germany)$/, { selector: 'span' }).map(el => el.textContent))
-      .toEqual(['United States', 'United States', 'United Kingdom', 'Germany']);
+    expect(screen.getAllByText(/^(United States|United Kingdom|Germany|France)$/, { selector: 'span' }).map(el => el.textContent))
+      .toEqual(['United States', 'United States', 'United Kingdom', 'Germany', 'France']);
   });
 
-  test('premium numbers keep every country', async () => {
+  test('premium numbers keep their existing countries', async () => {
     render(<ShortNumbers />);
     await chooseType('Premium');
     openCountries();
     expect(screen.getByText('United Kingdom', { selector: 'span' })).toBeInTheDocument();
     expect(screen.getByText('Germany', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.queryByText('France', { selector: 'span' })).not.toBeInTheDocument();
+  });
+
+  test('switching from Regular France to Premium selects the United States', async () => {
+    render(<ShortNumbers />);
+    await chooseType('Regular');
+    openCountries();
+    await pickCountry('France');
+    await chooseType('Premium');
+    expect(screen.getByText('United States', { selector: 'span' })).toBeInTheDocument();
+    openCountries();
+    expect(screen.queryByText('France', { selector: 'span' })).not.toBeInTheDocument();
   });
 
   test('switching to regular after picking Germany in premium keeps Germany', async () => {
@@ -208,7 +222,7 @@ describe('regular numbers', () => {
   });
 });
 
-describe('regular numbers in the United Kingdom and Germany (SMSBulk, option 11)', () => {
+describe('regular numbers in the United Kingdom, Germany and France (option 11)', () => {
   const goToSearchIn = async (country: string) => {
     render(<ShortNumbers />);
     await chooseType('Regular');
@@ -255,6 +269,40 @@ describe('regular numbers in the United Kingdom and Germany (SMSBulk, option 11)
     mockDocs['allCatalog/catalog'] = { stnGermany: ['Telegram'], stnUSARegular: ['Whatsapp'] };
     await goToSearchIn('Germany');
     expect(await screen.findByText('Regular numbers are temporarily unavailable, please try Premium numbers')).toBeInTheDocument();
+  });
+
+  test('France loads the regular catalog and submits the selected name and code via option 11', async () => {
+    const fetchMock = mockBuy(200, { success: true, status: 'Pending', number: '33612345678', orderId: 'fr-order' });
+    await goToSearchIn('France');
+    fireEvent.change(await serviceInput(), { target: { value: 'bla' } });
+    expect(await screen.findByText('BlaBlaCar', { selector: 'span' })).toBeInTheDocument();
+    fireEvent.change(await serviceInput(), { target: { value: 'tele' } });
+    expect(await screen.findByText('Service not listed', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.queryByText('Telegram', { selector: 'span' })).not.toBeInTheDocument();
+    await pickService('goog', 'Google');
+    search();
+
+    expect(await screen.findByText('Confirm your number')).toBeInTheDocument();
+    expect(screen.getByText('Regular number').parentElement).toHaveTextContent('France');
+    expect(screen.getByText('$1.10')).toBeInTheDocument();
+    expect(mockReads).toContain('stnFrance/opt11/services/Google');
+    expect(mockReads.some(path => path.endsWith('/*'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/history'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://buyshortfrance-ezeznlhr5a-uc.a.run.app');
+    expect((request.headers as Record<string, string>).authorization).toBe('id-token-1');
+    expect(JSON.parse(request.body as string)).toEqual({ serviceId: 'go', serviceName: 'Google', option: 11 });
+  });
+
+  test('an empty France catalog shows an unavailable message for that country', async () => {
+    mockDocs['allCatalog/catalog'].stnFranceRegular = [];
+    await goToSearchIn('France');
+    expect(await screen.findByText('Regular numbers in France are temporarily unavailable, please try another country')).toBeInTheDocument();
+    expect(await serviceInput()).toBeDisabled();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 
   test('premium Germany keeps reading opt2 only, never SMSBulk', async () => {

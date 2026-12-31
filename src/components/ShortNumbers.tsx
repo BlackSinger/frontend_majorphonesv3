@@ -30,8 +30,6 @@ interface ServiceOption {
   name: string;
 }
 
-// Regular: single-SMS numbers at the lowest price (SMSKody in the United States, SMSBulk in the United Kingdom and Germany)
-// Premium: the existing options (reusable, area code/carrier, more countries)
 type NumberType = 'regular' | 'premium';
 
 // Where each country's regular numbers come from: catalog of names in allCatalog/catalog,
@@ -46,7 +44,29 @@ const REGULAR_SOURCES: Record<string, RegularSource> = {
   'United States': { catalogKey: 'stnUSARegular', collection: 'stnUSA', option: 777 },
   'United Kingdom': { catalogKey: 'stnUKRegular', collection: 'stnUK', option: 11 },
   'Germany': { catalogKey: 'stnGermanyRegular', collection: 'stnGermany', option: 11 },
+  'France': { catalogKey: 'stnFranceRegular', collection: 'stnFrance', option: 11 },
 };
+
+const PREMIUM_CATALOG_KEYS: Record<string, string> = {
+  'United States': 'stnUSA',
+  'United Kingdom': 'stnUK',
+  'Germany': 'stnGermany',
+};
+
+const PREMIUM_PURCHASE_OPTIONS: Partial<Record<string, number>> = { opt1: 1, opt2: 2, opt10: 10 };
+
+const SHORT_PURCHASE_URLS: Record<string, string> = {
+  'United States': 'https://buyshortusa-ezeznlhr5a-uc.a.run.app',
+  'United Kingdom': 'https://buyshortuk-ezeznlhr5a-uc.a.run.app',
+  'Germany': 'https://buyshortgermany-ezeznlhr5a-uc.a.run.app',
+  'France': 'https://buyshortfrance-ezeznlhr5a-uc.a.run.app',
+};
+
+interface ShortPurchase {
+  serviceId: string;
+  option: number;
+  serviceName?: string;
+}
 
 interface RegularOffer {
   id: string;
@@ -55,7 +75,6 @@ interface RegularOffer {
   country: string;
 }
 
-// buyShortUSA, buyShortUK and buyShortGermany wait 5 minutes for the SMS, then cancel and refund
 const REGULAR_EXPIRATION_MINUTES = 5;
 
 const ShortNumbers: React.FC = () => {
@@ -201,18 +220,18 @@ const ShortNumbers: React.FC = () => {
         </svg>
       )
     },
-    // {
-    //   code: 'FR',
-    //   name: 'France',
-    //   prefix: '+33',
-    //   flag: (
-    //     <svg className="w-5 h-4 inline-block mr-2" viewBox="0 0 60 40">
-    //       <rect width="20" height="40" fill="#002395" />
-    //       <rect width="20" height="40" x="20" fill="white" />
-    //       <rect width="20" height="40" x="40" fill="#ED2939" />
-    //     </svg>
-    //   )
-    // },
+    {
+      code: 'FR',
+      name: 'France',
+      prefix: '+33',
+      flag: (
+        <svg className="w-5 h-4 inline-block mr-2" viewBox="0 0 60 40">
+          <rect width="20" height="40" fill="#002395" />
+          <rect width="20" height="40" x="20" fill="white" />
+          <rect width="20" height="40" x="40" fill="#ED2939" />
+        </svg>
+      )
+    },
     // {
     //   code: 'IN',
     //   name: 'India',
@@ -228,9 +247,9 @@ const ShortNumbers: React.FC = () => {
     // }
   ];
 
-  // Regular numbers exist only where REGULAR_SOURCES has a provider; premium keeps every country above
   const regularCountries = countries.filter(c => REGULAR_SOURCES[c.name]);
-  const availableCountries = numberType === 'regular' ? regularCountries : countries;
+  const premiumCountries = countries.filter(c => PREMIUM_CATALOG_KEYS[c.name]);
+  const availableCountries = numberType === 'regular' ? regularCountries : premiumCountries;
 
   const formatCountryList = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
 
@@ -269,124 +288,69 @@ const ShortNumbers: React.FC = () => {
           <circle cx="12" cy="13.75" r="1.4" fill="currentColor" stroke="none" />
         </svg>
       ),
-      features: [formatCountryList(countries.map(c => c.name)), 'Reusable numbers available', 'Choose area code and carrier']
+      features: [formatCountryList(premiumCountries.map(c => c.name)), 'Reusable numbers available', 'Choose area code and carrier']
     }
   ];
 
-  const loadServices = async () => {
-    try {
-      setIsLoadingServices(true);
-      setHasError(false);
-      setServices([]);
-      setFilteredServices([]);
-      setSelectedService(null);
-      setSearchTerm('');
-      setIsServiceDropdownOpen(false);
+  useEffect(() => {
+    if (!numberType) return;
 
-      let finalServicesList: ServiceOption[] = [];
+    let active = true;
+    setIsLoadingServices(true);
+    setHasError(false);
+    setServices([]);
+    setFilteredServices([]);
+    setSelectedService(null);
+    setSearchTerm('');
+    setIsServiceDropdownOpen(false);
 
-      // if (selectedCountry === 'India') {
-      //   const catalogRef = doc(db, 'allCatalog', 'catalog');
-      //   const catalogSnap = await getDoc(catalogRef);
-      //   const catalogData = catalogSnap.data();
-      //   const stnIndiaNames: string[] = catalogData?.stnIndia || [];
+    const regularSource = numberType === 'regular' ? REGULAR_SOURCES[selectedCountry] : undefined;
+    const catalogKey = regularSource?.catalogKey ?? PREMIUM_CATALOG_KEYS[selectedCountry];
 
-      //   const restrictedServicesIndia = ['whatsapp'];
-      //   finalServicesList = stnIndiaNames
-      //     .filter(name => !restrictedServicesIndia.includes(name.toLowerCase()))
-      //     .map(name => ({ id: name, name }))
-      //     .sort((a, b) => a.name.localeCompare(b.name));
-      // } else if (selectedCountry === 'Germany') {
-      const regularSource = REGULAR_SOURCES[selectedCountry];
-      if (numberType === 'regular' && regularSource) {
-        const catalogRef = doc(db, 'allCatalog', 'catalog');
-        const catalogSnap = await getDoc(catalogRef);
-        const catalogData = catalogSnap.data();
-        const regularNames: string[] = catalogData?.[regularSource.catalogKey] || [];
+    const loadServices = async () => {
+      try {
+        const catalogSnap = await getDoc(doc(db, 'allCatalog', 'catalog'));
+        if (!active) return;
+        const names: string[] = catalogSnap.data()?.[catalogKey] || [];
 
-        // Without a published catalog every search would fall back to "Service not listed"
-        if (regularNames.length === 0) {
+        if (regularSource && names.length === 0) {
           setHasError(true);
-          setErrorMessage('Regular numbers are temporarily unavailable, please try Premium numbers');
+          setErrorMessage(selectedCountry === 'France'
+            ? 'Regular numbers in France are temporarily unavailable, please try another country'
+            : 'Regular numbers are temporarily unavailable, please try Premium numbers');
           setShowErrorModal(true);
           return;
         }
 
-        finalServicesList = regularNames
-          .map(name => ({ id: name, name }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-      } else if (selectedCountry === 'Germany') {
-        const catalogRef = doc(db, 'allCatalog', 'catalog');
-        const catalogSnap = await getDoc(catalogRef);
-        const catalogData = catalogSnap.data();
-        const stnGermanyNames: string[] = catalogData?.stnGermany || [];
+        const options = names.map(name => ({ id: name, name })).sort((a, b) => a.name.localeCompare(b.name));
+        setServices(options);
+        setFilteredServices(options);
+      } catch (error) {
+        if (!active) return;
+        setHasError(true);
+        let message = 'An error occurred while loading services, please contact support';
 
-        finalServicesList = stnGermanyNames
-          .map(name => ({ id: name, name }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-      } else if (selectedCountry === 'United Kingdom') {
-        const catalogRef = doc(db, 'allCatalog', 'catalog');
-        const catalogSnap = await getDoc(catalogRef);
-        const catalogData = catalogSnap.data();
-        const stnUKNames: string[] = catalogData?.stnUK || [];
-
-        finalServicesList = stnUKNames
-          .map(name => ({ id: name, name }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-      // } else if (selectedCountry === 'France') {
-      //   const catalogRef = doc(db, 'allCatalog', 'catalog');
-      //   const catalogSnap = await getDoc(catalogRef);
-      //   const catalogData = catalogSnap.data();
-      //   const stnFranceNames: string[] = catalogData?.stnFrance || [];
-
-      //   finalServicesList = stnFranceNames
-      //     .map(name => ({ id: name, name }))
-      //     .sort((a, b) => a.name.localeCompare(b.name));
-      } else {
-        const catalogRef = doc(db, 'allCatalog', 'catalog');
-        const catalogSnap = await getDoc(catalogRef);
-        const catalogData = catalogSnap.data();
-        const stnUSANames: string[] = catalogData?.stnUSA || [];
-
-        finalServicesList = stnUSANames
-          .map(name => ({ id: name, name }))
-          .sort((a, b) => a.name.localeCompare(b.name));
-      }
-
-      setServices(finalServicesList);
-      setFilteredServices(finalServicesList);
-      setHasError(false);
-    } catch (error) {
-      setServices([]);
-      setFilteredServices([]);
-      setHasError(true);
-
-      let userErrorMessage = 'An error occurred while loading services, please contact support';
-
-      if (error instanceof Error) {
-        if (error.message.includes('permission-denied')) {
-          userErrorMessage = 'You do not have permission to access the services';
-        } else if (error.message.includes('unavailable')) {
-          userErrorMessage = 'Services are temporarily unavailable, please try again later';
-        } else if (error.message.includes('network')) {
-          userErrorMessage = 'Network connection error, please check your internet connection';
-        } else if (error.message.includes('not-found')) {
-          userErrorMessage = 'Services not found, please contact customer support';
+        if (error instanceof Error) {
+          if (error.message.includes('permission-denied')) {
+            message = 'You do not have permission to access the services';
+          } else if (error.message.includes('unavailable')) {
+            message = 'Services are temporarily unavailable, please try again later';
+          } else if (error.message.includes('network')) {
+            message = 'Network connection error, please check your internet connection';
+          } else if (error.message.includes('not-found')) {
+            message = 'Services not found, please contact customer support';
+          }
         }
+
+        setErrorMessage(message);
+        setShowErrorModal(true);
+      } finally {
+        if (active) setIsLoadingServices(false);
       }
+    };
 
-      setErrorMessage(userErrorMessage);
-      setShowErrorModal(true);
-    } finally {
-      setIsLoadingServices(false);
-    }
-  };
-
-  // The catalog depends on the number type and the country, so it loads once the type is chosen
-  useEffect(() => {
-    if (numberType && selectedCountry) {
-      loadServices();
-    }
+    loadServices();
+    return () => { active = false; };
   }, [numberType, selectedCountry]);
 
   useEffect(() => {
@@ -416,7 +380,7 @@ const ShortNumbers: React.FC = () => {
     setErrorMessage('');
   };
 
-  const handleBuyShortUSAPurchase = async (uniqueOptionId: string) => {
+  const handleBuyShortPurchase = async (uniqueOptionId: string, endpoint: string, purchase: ShortPurchase) => {
     const currentUser = getAuth().currentUser;
 
     if (!currentUser) {
@@ -430,72 +394,13 @@ const ShortNumbers: React.FC = () => {
     try {
       const idToken = await currentUser.getIdToken();
 
-      const response = await fetch('https://buyshortusa-ezeznlhr5a-uc.a.run.app', {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'authorization': `${idToken}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({
-          serviceId: globalPurchaseData.serviceId,
-          option: globalPurchaseData.option
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        navigate('/history');
-      } else {
-        let errorMsg = 'We ran out of SIM cards, try again later';
-
-        if (data.message === 'Unauthorized') {
-          errorMsg = 'You are not authenticated or your token is invalid';
-        } else if (data.message === 'Missing parameters in request body') {
-          errorMsg = 'Please refresh the page and try again';
-        } else if (data.message === 'Service unavailable') {
-          errorMsg = 'We ran out of SIM cards, try again later';
-        } else if (data.message === 'Insufficient balance') {
-          errorMsg = 'You do not have enough balance to make the purchase';
-        } else if (data.message === 'Internal Server Error') {
-          errorMsg = 'Please contact our customer support';
-        }
-
-        setErrorMessage(errorMsg);
-        setShowErrorModal(true);
-      }
-    } catch (error) {
-      setErrorMessage('We ran out of SIM cards, try again later');
-      setShowErrorModal(true);
-    } finally {
-      setPurchasingOptionId(null);
-    }
-  };
-
-  const handleBuyShortUKPurchase = async (uniqueOptionId: string) => {
-    const currentUser = getAuth().currentUser;
-
-    if (!currentUser) {
-      setErrorMessage('You are not authenticated or your token is invalid');
-      setShowErrorModal(true);
-      return;
-    }
-
-    setPurchasingOptionId(uniqueOptionId);
-
-    try {
-      const idToken = await currentUser.getIdToken();
-
-      const response = await fetch('https://buyshortuk-ezeznlhr5a-uc.a.run.app', {
-        method: 'POST',
-        headers: {
-          'authorization': `${idToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          serviceId: globalPurchaseData.serviceId,
-          option: globalPurchaseData.option
-        })
+        body: JSON.stringify(purchase)
       });
 
       const data = await response.json();
@@ -584,118 +489,6 @@ const ShortNumbers: React.FC = () => {
   //   }
   // };
 
-  const handleBuyShortGermanyPurchase = async (uniqueOptionId: string) => {
-    const currentUser = getAuth().currentUser;
-
-    if (!currentUser) {
-      setErrorMessage('You are not authenticated or your token is invalid');
-      setShowErrorModal(true);
-      return;
-    }
-
-    setPurchasingOptionId(uniqueOptionId);
-
-    try {
-      const idToken = await currentUser.getIdToken();
-
-      const response = await fetch('https://buyshortgermany-ezeznlhr5a-uc.a.run.app', {
-        method: 'POST',
-        headers: {
-          'authorization': `${idToken}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          serviceId: globalPurchaseData.serviceId,
-          option: globalPurchaseData.option
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        navigate('/history');
-      } else {
-        let errorMsg = 'We ran out of SIM cards, try again later';
-
-        if (data.message === 'Unauthorized') {
-          errorMsg = 'You are not authenticated or your token is invalid';
-        } else if (data.message === 'Missing parameters in request body') {
-          errorMsg = 'Please refresh the page and try again';
-        } else if (data.message === 'Service unavailable') {
-          errorMsg = 'We ran out of SIM cards, try again later';
-        } else if (data.message === 'Insufficient balance') {
-          errorMsg = 'You do not have enough balance to make the purchase';
-        } else if (data.message === 'Internal Server Error') {
-          errorMsg = 'Please contact our customer support';
-        }
-
-        setErrorMessage(errorMsg);
-        setShowErrorModal(true);
-      }
-    } catch (error) {
-      setErrorMessage('We ran out of SIM cards, try again later');
-      setShowErrorModal(true);
-    } finally {
-      setPurchasingOptionId(null);
-    }
-  };
-
-  // const handleBuyShortFrancePurchase = async (uniqueOptionId: string) => {
-  //   const currentUser = getAuth().currentUser;
-
-  //   if (!currentUser) {
-  //     setErrorMessage('You are not authenticated or your token is invalid');
-  //     setShowErrorModal(true);
-  //     return;
-  //   }
-
-  //   setPurchasingOptionId(uniqueOptionId);
-
-  //   try {
-  //     const idToken = await currentUser.getIdToken();
-
-  //     const response = await fetch('https://buyshortfrance-ezeznlhr5a-uc.a.run.app', {
-  //       method: 'POST',
-  //       headers: {
-  //         'authorization': `${idToken}`,
-  //         'Content-Type': 'application/json'
-  //       },
-  //       body: JSON.stringify({
-  //         serviceId: globalPurchaseData.serviceId,
-  //         option: globalPurchaseData.option
-  //       })
-  //     });
-
-  //     const data = await response.json();
-
-  //     if (response.ok && data.success) {
-  //       navigate('/history');
-  //     } else {
-  //       let errorMsg = 'We ran out of SIM cards, try again later';
-
-  //       if (data.message === 'Unauthorized') {
-  //         errorMsg = 'You are not authenticated or your token is invalid';
-  //       } else if (data.message === 'Missing parameters in request body') {
-  //         errorMsg = 'Please refresh the page and try again';
-  //       } else if (data.message === 'Service unavailable') {
-  //         errorMsg = 'We ran out of SIM cards, try again later';
-  //       } else if (data.message === 'Insufficient balance') {
-  //         errorMsg = 'You do not have enough balance to make the purchase';
-  //       } else if (data.message === 'Internal Server Error') {
-  //         errorMsg = 'Please contact our customer support';
-  //       }
-
-  //       setErrorMessage(errorMsg);
-  //       setShowErrorModal(true);
-  //     }
-  //   } catch (error) {
-  //     setErrorMessage('We ran out of SIM cards, try again later');
-  //     setShowErrorModal(true);
-  //   } finally {
-  //     setPurchasingOptionId(null);
-  //   }
-  // };
-
   const handleServiceSearch = (value: string) => {
     setSearchTerm(value);
 
@@ -735,8 +528,8 @@ const ShortNumbers: React.FC = () => {
     setNumberType(type);
     setRegularOffer(null);
     setIsCountryDropdownOpen(false);
-    // Keep the chosen country when it also has regular numbers
-    if (type === 'regular' && !REGULAR_SOURCES[selectedCountry]) {
+    const countriesForType = type === 'regular' ? regularCountries : premiumCountries;
+    if (!countriesForType.some(country => country.name === selectedCountry)) {
       setSelectedCountry('United States');
     }
   };
@@ -752,17 +545,15 @@ const ShortNumbers: React.FC = () => {
   const handleRegularPurchase = () => {
     if (!regularOffer) return;
     const source = REGULAR_SOURCES[regularOffer.country];
-    if (!source) return;
-    globalPurchaseData.serviceId = regularOffer.id;
-    globalPurchaseData.option = source.option;
+    const endpoint = SHORT_PURCHASE_URLS[regularOffer.country];
+    if (!source || !endpoint) return;
+
     const uniqueOptionId = `${regularOffer.id}-opt${source.option}`;
-    if (regularOffer.country === 'United Kingdom') {
-      handleBuyShortUKPurchase(uniqueOptionId);
-    } else if (regularOffer.country === 'Germany') {
-      handleBuyShortGermanyPurchase(uniqueOptionId);
-    } else {
-      handleBuyShortUSAPurchase(uniqueOptionId);
-    }
+    handleBuyShortPurchase(uniqueOptionId, endpoint, {
+      serviceId: regularOffer.id,
+      option: source.option,
+      serviceName: regularOffer.country === 'France' ? regularOffer.serviceName : undefined,
+    });
   };
 
   const handlePurchaseClick = (option: NumberOption) => {
@@ -816,7 +607,7 @@ const ShortNumbers: React.FC = () => {
         }
       }
 
-      const response = await fetch('https://buyshortusa-ezeznlhr5a-uc.a.run.app', {
+      const response = await fetch(SHORT_PURCHASE_URLS['United States'], {
         method: 'POST',
         headers: {
           'authorization': `${idToken}`,
@@ -857,44 +648,14 @@ const ShortNumbers: React.FC = () => {
   };
 
   const executePurchase = (option: NumberOption) => {
-    globalPurchaseData.serviceId = option.id;
+    if (!PREMIUM_CATALOG_KEYS[selectedCountry]) return;
+    const purchaseOption = PREMIUM_PURCHASE_OPTIONS[option.opt];
+    if (!purchaseOption || (selectedCountry !== 'United States' && purchaseOption !== 2)) return;
 
-    if (selectedCountry === 'United States') {
-      switch (option.opt) {
-        case 'opt1':
-          globalPurchaseData.option = 1;
-          break;
-        case 'opt2':
-          globalPurchaseData.option = 2;
-          break;
-        case 'opt10':
-          globalPurchaseData.option = 10;
-          break;
-      }
-    } else {
-      switch (option.opt) {
-        case 'opt2':
-          globalPurchaseData.option = 2;
-          break;
-        // case 'opt5':
-        //   globalPurchaseData.option = 5;
-        //   break;
-      }
-    }
-
-    const uniqueOptionId = `${option.id}-${option.opt}`;
-
-    if (selectedCountry === 'United States') {
-      handleBuyShortUSAPurchase(uniqueOptionId);
-    } else if (selectedCountry === 'United Kingdom') {
-      handleBuyShortUKPurchase(uniqueOptionId);
-    // } else if (selectedCountry === 'India') {
-    //   handleBuyShortIndiaPurchase(uniqueOptionId);
-    } else if (selectedCountry === 'Germany') {
-      handleBuyShortGermanyPurchase(uniqueOptionId);
-    // } else if (selectedCountry === 'France') {
-    //   handleBuyShortFrancePurchase(uniqueOptionId);
-    }
+    handleBuyShortPurchase(`${option.id}-${option.opt}`, SHORT_PURCHASE_URLS[selectedCountry], {
+      serviceId: option.id,
+      option: purchaseOption,
+    });
   };
 
   const handleSearch = async () => {
@@ -914,7 +675,7 @@ const ShortNumbers: React.FC = () => {
         const serviceSnap = await getDoc(doc(db, regularSource.collection, `opt${regularSource.option}`, 'services', selectedService.name));
         const data = serviceSnap.data();
         const price = parseFloat(data?.price);
-        if (!serviceSnap.exists() || !data?.id || !Number.isFinite(price)) {
+        if (!serviceSnap.exists() || !data?.id || !Number.isFinite(price) || price <= 0) {
           setErrorMessage('No service available');
           setShowErrorModal(true);
           return;
