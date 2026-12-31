@@ -309,6 +309,38 @@ const API: React.FC = () => {
                         */}
 
                         <div className="space-y-3 sm:space-y-4">
+                          <div className="border-l-4 border-emerald-500 pl-3 sm:pl-4">
+                            <h5 className="text-sm sm:text-base font-semibold text-white mb-1">Regular Numbers (option 4)</h5>
+                            <p className="text-slate-400 text-xs sm:text-sm mb-2">Our lower-priced numbers. They use the same endpoints as every other number, just send option 4.</p>
+                            <ul className="list-disc list-inside text-slate-400 text-xs sm:text-sm mb-2 space-y-1 text-left">
+                              <li>Short: USA, UK, Germany and France</li>
+                              <li>Middle: USA, for 1 or 7 days</li>
+                              <li>Service names differ between number types. Use the exact name returned by the prices endpoint for option 4</li>
+                              <li>areaCode and carrier are ignored, and these numbers cannot be reused</li>
+                            </ul>
+                            <div className="bg-slate-900/50 p-2 sm:p-3 rounded-lg">
+                              <p className="text-xs text-slate-400 mb-1">Example:</p>
+                              <pre className="text-xs text-slate-300 overflow-x-auto text-left">
+                                <code>{`// 1. Get the prices and service names
+POST /sms/prices/short
+{ "country": "USA", "option": 4 }
+
+// 2. Buy the number (returns number and orderId)
+POST /sms/short/buy
+{ "country": "USA", "option": 4, "serviceName": "Google" }
+
+// 3. Read the SMS
+POST /sms/orders/get-sms
+{ "orderId": "your-order-id" }
+
+// Middle Regular: 1 or 7 days
+GET /sms/prices/middle?option=4
+POST /sms/middle/buy
+{ "serviceName": "Google", "duration": 7, "option": 4 }`}</code>
+                              </pre>
+                            </div>
+                          </div>
+
                           <div className="border-l-4 border-blue-500 pl-3 sm:pl-4">
                             <div className="flex flex-wrap items-center gap-2 mb-1">
                               <span className="px-2 py-1 bg-blue-500/20 text-blue-400 rounded text-xs font-semibold">POST</span>
@@ -325,8 +357,8 @@ const API: React.FC = () => {
 }`}</code>
                                 */}
                                 <code>{`{
-  "country": string // Country  "USA", "UK", "Germany" ),
-  "option": integer // Option: 1=high quality, 2=standard, 3=very high quality
+  "country": string // Country "USA", "UK", "Germany", "France" (France: option 4 only),
+  "option": integer // Option: 1=high quality, 2=standard, 3=very high quality, 4=Regular
 }`}</code>
                               </pre>
                             </div>
@@ -339,9 +371,9 @@ const API: React.FC = () => {
                             </div>
                             <p className="text-slate-400 text-xs sm:text-sm mb-2">Get middle-term SMS prices (USA only)</p>
                             <div className="bg-slate-900/50 p-2 sm:p-3 rounded-lg">
-                              <p className="text-xs text-slate-400 mb-1">Request Body:</p>
-                              <pre className="text-xs text-slate-300 overflow-x-auto">
-                                <code>{`-`}</code>
+                              <p className="text-xs text-slate-400 mb-1">Query Parameters:</p>
+                              <pre className="text-xs text-slate-300 overflow-x-auto text-left">
+                                <code>{`?option=4 // Optional: 4=Regular. Omit it for the standard numbers`}</code>
                               </pre>
                             </div>
                           </div>
@@ -379,8 +411,8 @@ const API: React.FC = () => {
 }`}</code>
                                 */}
                                 <code>{`{
-  "country": string // Country  "USA", "UK", "Germany" ),
-  "option": integer // Option: 1=high quality, 2=standard, 3=very high quality,
+  "country": string // Country "USA", "UK", "Germany", "France" (France: option 4 only),
+  "option": integer // Option: 1=high quality, 2=standard, 3=very high quality, 4=Regular,
   "serviceName": string // Service Name (e.g., "google", "facebook", "twitter"),
   "areaCode": string // Only works with option 1 (e.g., "212", "415", "777"),
   "carrier": string // Only works with option 1 (e.g., "at&t", "tmobile")
@@ -399,7 +431,7 @@ const API: React.FC = () => {
                               <p className="text-xs text-slate-400 mb-1">Request Body:</p>
                               <pre className="text-xs text-slate-300 overflow-x-auto text-left">
                                 <code>{`{
-  "orderId": string // Order ID of the number you want to reuse (not all short numbers can be reused)
+  "orderId": string // Order ID of the number you want to reuse (not all short numbers can be reused; Regular numbers cannot)
 }`}</code>
                               </pre>
                             </div>
@@ -432,7 +464,8 @@ const API: React.FC = () => {
                               <pre className="text-xs text-slate-300 overflow-x-auto text-left">
                                 <code>{`{
   "serviceName": string // Service ID (e.g., "google", "facebook", "twitter"),
-  "duration": integer // Duration in days (1,7,14 only)
+  "duration": integer // Duration in days (1,7,14 only; 1,7 for Regular),
+  "option": integer // Optional: 4=Regular. Omit it for the standard numbers
 }`}</code>
                               </pre>
                             </div>
@@ -443,7 +476,7 @@ const API: React.FC = () => {
                               <span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded text-xs font-semibold">POST</span>
                               <code className="text-slate-300 text-xs sm:text-sm break-all">/sms/middle/activate</code>
                             </div>
-                            <p className="text-slate-400 text-xs sm:text-sm mb-2">Activate a middle-term SMS number to receive messages</p>
+                            <p className="text-slate-400 text-xs sm:text-sm mb-2">Activate a middle-term SMS number to receive messages. Regular numbers stay active for 3 minutes, activate again for each new SMS</p>
                             <div className="bg-slate-900/50 p-2 sm:p-3 rounded-lg">
                               <p className="text-xs text-slate-400 mb-1">Request Body:</p>
                               <pre className="text-xs text-slate-300 overflow-x-auto text-left">
@@ -459,7 +492,7 @@ const API: React.FC = () => {
                               <span className="px-2 py-1 bg-red-500/20 text-red-400 rounded text-xs font-semibold">POST</span>
                               <code className="text-slate-300 text-xs sm:text-sm break-all">/sms/middle/cancel</code>
                             </div>
-                            <p className="text-slate-400 text-xs sm:text-sm mb-2">Cancel a middle-term SMS number and get a full refund</p>
+                            <p className="text-slate-400 text-xs sm:text-sm mb-2">Cancel a middle-term SMS number and get a full refund. Regular numbers can only be cancelled between 2 and 20 minutes after the purchase and before receiving an SMS</p>
                             <div className="bg-slate-900/50 p-2 sm:p-3 rounded-lg">
                               <p className="text-xs text-slate-400 mb-1">Request Body:</p>
                               <pre className="text-xs text-slate-300 overflow-x-auto text-left">
