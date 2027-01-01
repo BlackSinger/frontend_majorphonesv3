@@ -119,3 +119,10 @@ test('Stripe: the backend range error shows the Stripe limit', async () => {
   expect(await screen.findByText('Deposit amount must be between $2 and $500')).toBeInTheDocument();
   expect(trackEvent).not.toHaveBeenCalled();
 });
+
+test('Stripe: the daily card limit shows when to try again', async () => {
+  mockOrderResponse({ ok: false, status: 429, text: '{"success":false,"message":"Too many card recharges","retryAfterHours":7}' });
+  await payWith('Card Payment', '10');
+  expect(await screen.findByText(/daily limit of card recharges. Please try again in about 7 hours/)).toBeInTheDocument();
+  expect(trackEvent).not.toHaveBeenCalled();
+});

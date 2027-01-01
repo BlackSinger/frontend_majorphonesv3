@@ -991,6 +991,10 @@ const AddFunds: React.FC = () => {
         errorMessage = 'Please enter a valid amount';
       } else if (response.status === 403) {
         errorMessage = 'Your account is disabled, please contact our customer support';
+      } else if (response.status === 429) {
+        const hours = Number(errorText.match(/"retryAfterHours":(\d+)/)?.[1]);
+        const wait = hours ? `in about ${hours} ${hours === 1 ? 'hour' : 'hours'}` : 'later';
+        errorMessage = `You have reached the daily limit of card recharges. Please try again ${wait} or use another payment method`;
       } else if (errorText.includes('Amount must be between')) {
         const range = errorText.match(/between \$(\d+(?:\.\d+)?) and \$(\d+(?:\.\d+)?)/);
         errorMessage = range
